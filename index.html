@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2eadc">
+  <title>Phulera — One Day at the Panchayat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Phulera home"><span class="brand-mark">फ</span><span>PHULERA <small>ONE DAY, MANY FILES</small></span></a>
+      <div class="chapter"><span class="live-dot"></span><span id="chapterLabel">EPISODE 1 · GRAM PANCHAYAT PHULERA</span></div>
+      <div class="top-actions"><button class="quiet-btn" id="journalBtn">📖 Field notes</button><button class="quiet-btn" id="saveBtn">↧ Save</button><button class="icon-btn" id="soundBtn" aria-label="Toggle sound">♫</button></div>
+    </header>
+    <section class="game-layout">
+      <div class="play-column">
+        <section class="scene-frame" aria-label="Phulera village game scene">
+          <canvas id="world" width="1200" height="700" aria-label="Interactive village scene"></canvas>
+          <div class="scene-wash"></div>
+          <div class="scene-head"><div><span class="eyebrow" id="sceneEyebrow">A NEW POSTING</span><h1 id="sceneTitle">Phulera, Uttar Pradesh</h1></div><div class="weather"><span>☀</span><span>Late morning<br><b>34° · dry</b></span></div></div>
+          <div class="location-tag" id="locationTag"><span class="location-pin">●</span> Outside Panchayat office</div>
+          <div class="control-hint" id="controlHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <i>·</i> <kbd>E</kbd> interact <i>·</i> or click a person / prop</div>
+          <div class="arrival-card" id="arrivalCard">
+            <div class="arrival-kicker">A TRANSFER ORDER · A LONG ROAD</div>
+            <h2>Welcome to<br><em>Phulera.</em></h2>
+            <p>One bike. Too much luggage. And a Panchayat office that has apparently been waiting since last Tuesday.</p>
+            <div class="arrival-luggage"><span>🧳 Suitcase</span><span>🛏 Bedding roll</span><span>📚 CAT books</span><span>🪣 Bucket & tiffin</span></div>
+            <button class="primary-btn" id="rideBtn">Ride into the village <span>→</span></button>
+            <small>Short playable arrival · use ← → or A / D to steer</small>
+          </div>
+          <div class="ride-overlay hidden" id="rideOverlay"><span class="ride-caption" id="rideCaption">Delhi is behind you. Mostly.</span><div class="ride-progress"><span id="rideProgress"></span></div><button class="skip-btn" id="skipRide">Skip ride →</button></div>
+          <div class="toast" id="toast" role="status"></div>
+        </section>
+        <div class="world-footer"><div class="objective"><span class="objective-icon">✳</span><div><b id="objectiveTitle">First day, first file</b><small id="objectiveText">Get to know the office. The office will get to know you.</small></div></div><div class="footer-actions"><button class="map-btn" id="mapBtn">⌖ <span>Village map</span></button><button class="map-btn" id="taskBtn">☷ <span>Task board</span><b id="taskCount">2</b></button></div></div>
+      </div>
+      <aside class="sidebar">
+        <div class="day-card"><div class="day-top"><span>MONDAY · DAY 01</span><span class="sun-mark">☀</span></div><div class="clock-row"><strong id="clock">10:15</strong><span id="dayPeriod">Morning</span></div><div class="time-track"><span id="timeFill"></span></div><div class="energy-row"><span>ENERGY</span><div class="energy-dots" id="energyDots"></div><b id="energyLabel">5 / 5</b></div></div>
+        <div class="side-section requests-section"><div class="section-heading"><span>ON YOUR DESK</span><button class="text-btn" id="seeTasks">VIEW ALL ↗</button></div><div id="questList" class="quest-list"></div></div>
+        <div class="side-section study-section"><div class="section-heading"><span>THE OTHER PLAN</span><span class="tiny-tag">CAT · 68 DAYS</span></div><div class="study-title"><b>Study readiness</b><strong id="catScore">12<span>%</span></strong></div><div class="meter"><span id="catFill"></span></div><div class="study-foot"><span>Exam pressure</span><div class="pressure"><i id="pressureFill"></i></div><b id="pressureScore">18</b></div><button class="study-btn" id="studyBtn">📚 Evening study <span>↗</span></button></div>
+        <div class="side-section people-section"><div class="section-heading"><span>PEOPLE, NOT METERS</span><button class="text-btn" id="peopleBtn">DETAILS ↗</button></div><div id="peopleList" class="people-list"></div></div>
+        <div class="side-bottom"><div class="rupee">₹ <b id="budget">1,250</b><span>office contingency</span></div><div class="saved-state" id="savedState">Autosave ready</div></div>
+      </aside>
+    </section>
+    <footer class="site-footer"><span>AN ORIGINAL, NON-COMMERCIAL FAN CONCEPT · NO SHOW DIALOGUE OR ASSETS USED</span><span>PHULERA FIELD LOG <b>01 / 08</b></span></footer>
+  </main>
+  <div class="modal-layer hidden" id="modalLayer" role="dialog" aria-modal="true"><div class="modal-card" id="modalCard"></div></div>
+  <div class="tooltip" id="tooltip"></div>
+  <script src="game.js"></script>
+</body>
+</html>
