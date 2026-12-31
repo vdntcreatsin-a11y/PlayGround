@@ -37,71 +37,55 @@
   ];
   let raf = 0, last = 0, toastTimer = 0, modalReturn = null, steerY = 0;
 
-  function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
-  function poly(points,fill,stroke){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
-  function ellipse(x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
-  function line(x1,y1,x2,y2,color,width=2){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke()}
-  function text(str,x,y,size,color='#384337',font='600 12px DM Sans',align='center'){ctx.font=font.replace('12px',size+'px');ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(str,x,y)}
-  function shadow(x,y,rx,ry){ellipse(x,y,rx,ry,'#26382720')}
-  function drawTree(x,y,s=1){shadow(x,y+24*s,22*s,6*s);line(x,y+5*s,x,y+34*s,'#725637',9*s);ellipse(x-12*s,y-9*s,20*s,20*s,'#668363');ellipse(x+9*s,y-15*s,22*s,23*s,'#77936b');ellipse(x+2*s,y-29*s,19*s,19*s,'#8ba278');ellipse(x-9*s,y-13*s,7*s,5*s,'#a4b487')}
-  function drawNPC(x,y,name,color,initial,pose=0){shadow(x,y+13,13,5);ellipse(x,y-16,9,10,'#9b6345');roundRect(x-9,y-7,18,24,5,color);line(x-4,y+12,x-7,y+24,'#514c3c',3);line(x+4,y+12,x+7,y+24,'#514c3c',3);if(pose)line(x+8,y-1,x+15,y-9,'#9b6345',3);ellipse(x,y-17,8,7,'#e0bd88');text(initial,x,y-14,6,'#59422e','700 6px DM Sans');ctx.fillStyle='#fff7e7';ctx.font='9px DM Sans';ctx.textAlign='center';ctx.fillText(name,x,y+37)}
-  function drawBuilding(x,y,w,h,body,roof,name,opts={}){
-    shadow(x,y+h/2+17,w*.58,8);poly([[x-w/2,y],[x,y-25],[x+w/2,y],[x+w/2,y+h],[x-w/2,y+h]],body,'#806d50');poly([[x-w/2-7,y],[x,y-31],[x+w/2+7,y]],roof,'#735d41');
-    for(let i=0;i<(opts.windows||2);i++){let wx=x-w*.29+i*w*.58;roundRect(wx-9,y+20,18,18,2,'#b4c5b0','#829174');line(wx,y+20,wx,y+38,'#829174',1)}
-    roundRect(x-14,y+h-36,28,36,2,'#76563c','#5c4633');line(x-4,y+h-2,x+10,y+h-2,'#b99558',2);text(name,x,y+h+16,10,'#495341','700 10px DM Sans');
+  let scene, camera, renderer, worldRoot, playerMesh, rideMesh, bikeMesh, npcMeshes={}, propMeshes={}, hotMeshes=[];
+  const clock3d=new THREE.Clock();
+
+  function mat(color, rough=0.85){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:0.04})}
+  function box(w,h,d,color,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,h/2+z);sceneAdd(m);return m}
+  function cylinder(rt,rb,h,color,x=0,y=0,z=0,segments=16){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segments),mat(color));m.position.set(x,y,h/2+z);sceneAdd(m);return m}
+  function sceneAdd(m){worldRoot.add(m);return m}
+  function toWorld(x,y,z=0){return new THREE.Vector3((x-600)/35,-(y-350)/35,z)}
+
+  function addBuilding(x,y,w,h,body,roof,name=''){
+    const p=toWorld(x,y); const group=new THREE.Group();worldRoot.add(group);
+    const base=new THREE.Mesh(new THREE.BoxGeometry(w/35,h/35,2.1),mat(body));base.position.set(p.x,p.y,1.05);group.add(base);
+    const roofMesh=new THREE.Mesh(new THREE.CylinderGeometry(Math.max(w,h)/52,Math.max(w,h)/52,0.12,3),mat(roof));roofMesh.position.set(p.x,p.y,2.45);roofMesh.rotation.z=Math.PI/2;roofMesh.scale.set(1.55,.75,1);group.add(roofMesh);
+    for(let i=-1;i<=1;i+=2){const door=new THREE.Mesh(new THREE.BoxGeometry(.55,0.08,1.15),mat('#76563c'));door.position.set(p.x+i*w/140,p.y-h/70+0.02,.58);group.add(door)}
+    return group;
   }
-  function drawBike(x,y,scale=1){shadow(x,y+20*scale,48*scale,9*scale);ctx.strokeStyle='#313c35';ctx.lineWidth=4*scale;ctx.beginPath();ctx.arc(x-25*scale,y+7*scale,13*scale,0,Math.PI*2);ctx.arc(x+26*scale,y+7*scale,13*scale,0,Math.PI*2);ctx.stroke();line(x-25*scale,y+7*scale,x-5*scale,y-4*scale,'#738e69',4*scale);line(x-5*scale,y-4*scale,x+8*scale,y+7*scale,'#738e69',4*scale);line(x+8*scale,y+7*scale,x-25*scale,y+7*scale,'#738e69',4*scale);line(x-5*scale,y-4*scale,x+26*scale,y+7*scale,'#738e69',4*scale);roundRect(x-2*scale,y-15*scale,28*scale,13*scale,4*scale,'#a85536');roundRect(x-33*scale,y-22*scale,22*scale,19*scale,3*scale,'#ad8457');line(x+20*scale,y-13*scale,x+28*scale,y-20*scale,'#4e594d',3*scale);ellipse(x+31*scale,y-19*scale,4*scale,3*scale,'#e3c66e')}
-  function drawPump(x,y){shadow(x,y+25,23,6);roundRect(x-4,y-22,8,48,2,'#758477');roundRect(x-9,y+17,18,9,2,'#6b7568');line(x,y-20,x+17,y-30,'#68796e',4);line(x+14,y-31,x+29,y-25,'#68796e',4);line(x,y-17,x-8,y-31,'#8a9b8a',3);line(x-8,y-31,x+10,y-34,'#8a9b8a',3);line(x,y+25,x,y+33,'#5d6e5f',4);ellipse(x+1,y+32,9,3,'#9cc1ba')}
-  function drawTanki(x,y){shadow(x,y+56,31,7);roundRect(x-24,y-49,48,81,10,'#8da0a0','#647c78');ellipse(x,y-49,24,7,'#acb8ad');ellipse(x,y+31,24,7,'#667d76');line(x-15,y-10,x-38,y-10,'#708b84',4);line(x-38,y-10,x-38,y+9,'#708b84',4);line(x-38,y+9,x-26,y+9,'#708b84',4);text('WATER',x,y-3,7,'#edf0da','700 7px DM Mono')}
-  function drawWorld(){
-    ctx.clearRect(0,0,1200,700);
-    const sky=ctx.createLinearGradient(0,0,0,700);sky.addColorStop(0,'#c7d8c6');sky.addColorStop(.58,'#d7dfc8');sky.addColorStop(1,'#c3d0ad');ctx.fillStyle=sky;ctx.fillRect(0,0,1200,700);
-    // distant field bands and scrub
-    poly([[0,205],[160,167],[355,209],[523,167],[730,204],[915,161],[1200,203],[1200,700],[0,700]],'#c0d0a8');
-    for(let i=0;i<13;i++){let x=i*102-20;line(x,204+(i%3)*7,x+21,194+(i%3)*7,'#a5bc8d',3);line(x+11,205,x+22,199,'#a5bc8d',2)}
-    // village road
-    poly([[0,474],[246,425],[505,414],[766,450],[1200,423],[1200,565],[827,578],[551,535],[264,554],[0,594]],'#c9b993');
-    poly([[0,486],[260,441],[516,433],[770,466],[1200,439],[1200,455],[769,484],[512,452],[263,460],[0,509]],'#e5d7b7');
-    line(0,559,271,527,'#ae9b77',2);line(809,555,1200,528,'#ae9b77',2);
-    // little field strips
-    for(let i=0;i<6;i++){line(26+i*7,260,41+i*7,386,'#adc092',1);line(20+i*7,260,34+i*7,386,'#adc092',1)}
-    drawBuilding(219,232,115,68,'#d9c9a7','#a97652','SCHOOL');roundRect(201,298,35,3,1,'#9a714c');
-    drawBuilding(188,418,99,60,'#e2d6be','#9c7760','PHC',{windows:1});
-    drawBuilding(528,252,174,99,'#d6c6a5','#916748','PANCHAYAT');roundRect(508,291,39,29,2,'#83947d','#596d57');text('OFFICE',528,309,7,'#edf0d9','700 7px DM Mono');
-    drawBuilding(952,338,89,48,'#d8bf91','#ae7650','CHAI');roundRect(916,378,72,5,2,'#916648');ellipse(920,370,9,8,'#d08d50');ellipse(982,374,6,5,'#e8dfc7');
-    // office detail props
-    roundRect(454,339,52,5,2,'#725743');roundRect(460,322,13,16,2,'#ba9b69');roundRect(479,317,15,21,2,'#748970');line(456,346,451,359,'#6a5945',3);line(501,346,504,359,'#6a5945',3);
-    roundRect(648,343,34,11,3,'#768c64');line(654,354,652,367,'#6d624e',3);line(677,354,679,367,'#6d624e',3);
-    // notice / props
-    roundRect(417,383,27,40,2,'#86684a');roundRect(421,387,19,30,1,'#efe5c8');line(424,394,437,394,'#9d8760',1);line(424,400,437,400,'#9d8760',1);line(424,406,434,406,'#9d8760',1);text('NOTICE',430,432,7,'#53614c','700 7px DM Mono');
-    drawTanki(1000,208);drawPump(808,472);
-    // tea kettle + glasses
-    ellipse(935,364,11,6,'#665547');roundRect(926,355,18,12,4,'#a34f36');line(944,360,950,356,'#a34f36',2);roundRect(963,367,8,8,2,'#d8d1b8');roundRect(977,367,8,8,2,'#d8d1b8');
-    // temple and electricity
-    poly([[1035,451],[1050,429],[1065,451],[1065,480],[1035,480]],'#d6c49c','#8d7552');poly([[1031,451],[1050,421],[1069,451]],'#b06e4c');line(1050,420,1050,408,'#866643',2);text('TEMPLE',1050,494,8,'#59644c','700 8px DM Sans');
-    line(914,462,914,530,'#614f3f',5);line(880,481,951,481,'#614f3f',4);line(891,481,884,492,'#5f5545',2);line(938,481,945,493,'#5f5545',2);roundRect(902,476,24,13,3,'#69776c');text('TRANSFORMER',915,550,6,'#606d56','700 6px DM Mono');drawTree(955,565,1.15);
-    // house hints
-    drawBuilding(1070,267,92,55,'#decbaa','#a77250','DUBEY HOUSE');
-    // path stones
-    for(let i=0;i<7;i++)ellipse(500+i*16,406+i*5,5,2,'#ac9978');
-    // luggage, bike prop
-    drawBike(363,526,1.08);roundRect(322,486,24,28,3,'#aa8459');roundRect(348,485,28,8,4,'#cfb98e');roundRect(379,492,17,25,3,'#394d42');roundRect(400,495,13,22,3,'#e4d7b9');
-    // NPCs
-    drawNPC(604,376,'Vikas','#637d58','V',1);drawNPC(667,300,'Manju Devi','#a85f42','M');drawNPC(728,402,'Prahlad','#718f8b','P',1);
-    // Avatar / ride state
-    if(state.phase==='ride'){
-      const x=150+state.ride*3.35;drawBike(x,500+steerY,1.15);drawNPC(x+1,452+steerY,'','#415b49','A');
-      // luggage conspicuous on rear carrier
-      roundRect(x-39,473,21,24,3,'#a88157');roundRect(x-62,476,25,7,3,'#d3bf99');roundRect(x-34,466,16,7,2,'#485d46');roundRect(x-19,474,12,20,2,'#eee0c3');
-      poly([[x+40,491],[x+158,473],[x+197,519],[x+40,532]],'#d6c59e88');
-    }else{
-      const px=state.player.x,py=state.player.y;shadow(px,py+14,12,5);ellipse(px,py-15,8,9,'#9b6849');roundRect(px-8,py-7,16,23,5,'#536b55');line(px-4,py+14,px-6,py+25,'#4e493e',3);line(px+4,py+14,px+6,py+25,'#4e493e',3);ellipse(px,py-17,7,6,'#d9bd8f');
-    }
-    // hotspot glints when near or in active play
-    if(state.phase==='play')spots.forEach(s=>{let d=Math.hypot(s.x-state.player.x,s.y-state.player.y);if(d<100){ctx.beginPath();ctx.arc(s.x,s.y,Math.max(14,s.r*.55),0,Math.PI*2);ctx.strokeStyle='#f8e5a56b';ctx.lineWidth=2;ctx.stroke()}});
+  function addTree(x,y,s=1){const p=toWorld(x,y);const trunk=cylinder(.22*s,.35*s,2.2*s,'#725637',p.x,p.y,0,10);for(let i=0;i<3;i++){const crown=new THREE.Mesh(new THREE.DodecahedronGeometry((1.1+i*.12)*s,1),mat(i===1?'#77936b':'#668363'));crown.position.set(p.x+(i-1)*.55*s,p.y+(i%2)*.35*s,2.3+i*.25*s);sceneAdd(crown)}}
+  function addNPC(id,x,y,color){const p=toWorld(x,y);const g=new THREE.Group();const legs=new THREE.Mesh(new THREE.CylinderGeometry(.12,.14,.75,8),mat('#514c3c'));legs.position.z=.38;g.add(legs);const body=new THREE.Mesh(new THREE.CylinderGeometry(.38,.48,1.05,10),mat(color));body.position.z=1.25;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),mat('#d9bd8f'));head.position.z=1.95;g.add(head);g.position.set(p.x,p.y,0);worldRoot.add(g);npcMeshes[id]=g;return g}
+  function addPump(x,y){const p=toWorld(x,y);cylinder(.28,.32,1.6,'#758477',p.x,p.y,0,12);box(.55,.18,.22,'#68796e',p.x+.25,p.y,1.15)}
+  function addTanki(x,y){const p=toWorld(x,y);cylinder(.78,.78,2.3,'#8da0a0',p.x,p.y,0,14);cylinder(.78,.78,.12,'#acb8ad',p.x,p.y,2.3,14)}
+  function addBike(x,y){const p=toWorld(x,y);const g=new THREE.Group();worldRoot.add(g);for(const sx of [-.75,.75]){const w=new THREE.Mesh(new THREE.TorusGeometry(.42,.055,8,16),mat('#313c35'));w.position.set(sx,0,.42);w.rotation.y=Math.PI/2;g.add(w)}const frame=new THREE.Mesh(new THREE.BoxGeometry(1.35,.09,.09),mat('#738e69'));frame.position.z=.7;g.add(frame);g.position.set(p.x,p.y,0);bikeMesh=g;return g}
+
+  function initThree(){
+    if(!window.THREE)return;
+    scene=new THREE.Scene();scene.background=new THREE.Color('#cbd7bd');scene.fog=new THREE.Fog('#cbd7bd',24,55);
+    camera=new THREE.PerspectiveCamera(38,1,.1,100);camera.position.set(0,-25,24);camera.lookAt(0,2,0);
+    renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
+    worldRoot=new THREE.Group();scene.add(worldRoot);
+    scene.add(new THREE.HemisphereLight('#edf2dc','#8b7d60',2.1));const sun=new THREE.DirectionalLight('#fff1c8',2.4);sun.position.set(-12,-8,24);sun.castShadow=true;scene.add(sun);
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(34,22),mat('#c4d0aa'));ground.position.set(0,0,-.02);ground.receiveShadow=true;worldRoot.add(ground);
+    const road=new THREE.Mesh(new THREE.PlaneGeometry(34,4.6),mat('#c9b993'));road.position.set(0,-2.4,.01);road.receiveShadow=true;worldRoot.add(road);
+    addBuilding(219,270,3.5,2.2,'#d9c9a7','#a97652','SCHOOL');
+    addBuilding(188,455,3.1,1.9,'#e2d6be','#9c7760','PHC');
+    addBuilding(528,252,5.4,3.0,'#d6c6a5','#916748','PANCHAYAT');
+    addBuilding(952,338,3.1,1.8,'#d8bf91','#ae7650','CHAI');
+    addBuilding(1070,267,3.0,1.8,'#decbaa','#a77250','HOUSE');
+    addPump(808,480);addTanki(1000,220);addBike(363,535);
+    addTree(935,565,1.15);addTree(220,580,.8);
+    addNPC('vikas',603,384,'#637d58');addNPC('manju',665,298,'#a85f42');addNPC('prahlad',733,410,'#718f8b');
+    const px=toWorld(state.player.x,state.player.y);playerMesh=new THREE.Group();const torso=new THREE.Mesh(new THREE.CylinderGeometry(.35,.43,.95,10),mat('#536b55'));torso.position.z=.95;playerMesh.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,8),mat('#d9bd8f'));head.position.z=1.72;playerMesh.add(head);playerMesh.position.set(px.x,px.y,0);worldRoot.add(playerMesh);
+    resizeThree();
   }
-  function drawLoop(now){if(state.phase==='ride'&&state.ride<105){let d=Math.min(36,now-last);state.ride+=d*.038;$('rideProgress').style.width=Math.min(100,state.ride/105*100)+'%';if(state.ride>105)finishRide()}last=now;drawWorld();raf=requestAnimationFrame(drawLoop)}
-  function startRender(){cancelAnimationFrame(raf);raf=requestAnimationFrame(drawLoop)}
+  function resizeThree(){if(!renderer)return;const rect=canvas.getBoundingClientRect();renderer.setSize(rect.width,rect.height,false);camera.aspect=Math.max(.1,rect.width/rect.height);camera.updateProjectionMatrix();}
+  function updateThree(){
+    if(!worldRoot)return;
+    const pp=toWorld(state.player.x,state.player.y);if(playerMesh){playerMesh.position.set(pp.x,pp.y,0);playerMesh.visible=state.phase!=='ride'}
+    if(bikeMesh){const bp=toWorld(state.phase==='ride'?150+state.ride*3.35:363,state.phase==='ride'?500+steerY:535);bikeMesh.position.set(bp.x,bp.y,0)}
+    if(npcMeshes.vikas)npcMeshes.vikas.visible=state.phase==='play';
+  }
   function notify(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300)}
   function enterRide(){state.phase='ride';$('arrivalCard').classList.add('hidden');$('rideOverlay').classList.remove('hidden');$('controlHint').innerHTML='<kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> arrive';$('rideCaption').textContent='Delhi is behind you. Mostly.';state.ride=0;last=performance.now();}
   function finishRide(){if(state.phase!=='ride')return;state.phase='play';state.ride=105;$('rideOverlay').classList.add('hidden');$('sceneEyebrow').textContent='TUTORIAL DAY · 01';$('sceneTitle').textContent='The Panchayat office';$('locationTag').innerHTML='<span class="location-pin">●</span> Outside Panchayat office';$('controlHint').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <i>·</i> <kbd>E</kbd> interact <i>·</i> or click a person / prop';showDialogue('Vikas','Aap Abhishek ji? The bike is yours, the files are the village’s. Luggage can stay there. It has found better parking than I have.');updateUI()}
@@ -192,10 +176,19 @@
   }
 
   function onCanvasClick(event){
-    if(state.phase!=='play')return;
+    if(state.phase!=='play'||!camera||!renderer)return;
     const rect=canvas.getBoundingClientRect();
-    const x=(event.clientX-rect.left)*(canvas.width/rect.width);
-    const y=(event.clientY-rect.top)*(canvas.height/rect.height);
+    const mouse=new THREE.Vector2(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+    const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
+    const hits=ray.intersectObjects(worldRoot.children,true);
+    if(hits.length){
+      const point=hits[0].point;
+      const sx=600+point.x*35,sy=350-point.y*35;
+      let nearest=null,best=Infinity;
+      for(const spot of spots){const d=Math.hypot(spot.x-sx,spot.y-sy);if(d<spot.r+55&&d<best){best=d;nearest=spot}}
+      if(nearest){interact(nearest.id);return}
+    }
+    const x=(event.clientX-rect.left)*(1200/rect.width);const y=(event.clientY-rect.top)*(700/rect.height);
     let nearest=null,best=Infinity;
     for(const spot of spots){const d=Math.hypot(spot.x-x,spot.y-y);if(d<spot.r+18&&d<best){best=d;nearest=spot}}
     if(nearest)interact(nearest.id);
@@ -250,6 +243,7 @@
   canvas.addEventListener('click',onCanvasClick);
   document.querySelectorAll('.quest-item').forEach(item=>item.addEventListener('click',()=>openTaskBoard()));
   window.addEventListener('beforeunload',()=>{if(state.phase==='play')saveGame()});
+  window.addEventListener('resize',resizeThree);
 
   updateUI();
   if(!loadGame())startRender();
