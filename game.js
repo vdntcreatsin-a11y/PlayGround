@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const canvas = document.getElementById('world');
-  const ctx = canvas.getContext('2d');
+  const ctx = null;
   const $ = id => document.getElementById(id);
   const state = {
     phase:'arrival', ride:0, player:{x:510,y:475}, time:10.25, energy:5, cat:12, pressure:18,
@@ -61,13 +61,13 @@
 
   function initThree(){
     if(!window.THREE)return;
-    scene=new THREE.Scene();scene.background=new THREE.Color('#cbd7bd');scene.fog=new THREE.Fog('#cbd7bd',24,55);
-    camera=new THREE.PerspectiveCamera(38,1,.1,100);camera.position.set(0,-25,24);camera.lookAt(0,2,0);
+    scene=new THREE.Scene();scene.background=new THREE.Color('#d8c99e');scene.fog=new THREE.Fog('#d8c99e',20,48);
+    camera=new THREE.PerspectiveCamera(43,1,.1,100);camera.position.set(0,-18,15);camera.lookAt(0,3,2);
     renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
     worldRoot=new THREE.Group();scene.add(worldRoot);
     scene.add(new THREE.HemisphereLight('#edf2dc','#8b7d60',2.1));const sun=new THREE.DirectionalLight('#fff1c8',2.4);sun.position.set(-12,-8,24);sun.castShadow=true;scene.add(sun);
-    const ground=new THREE.Mesh(new THREE.PlaneGeometry(34,22),mat('#c4d0aa'));ground.position.set(0,0,-.02);ground.receiveShadow=true;worldRoot.add(ground);
-    const road=new THREE.Mesh(new THREE.PlaneGeometry(34,4.6),mat('#c9b993'));road.position.set(0,-2.4,.01);road.receiveShadow=true;worldRoot.add(road);
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(34,22),mat('#b9965d'));ground.position.set(0,0,-.02);ground.receiveShadow=true;worldRoot.add(ground);
+    const road=new THREE.Mesh(new THREE.PlaneGeometry(34,4.6),mat('#b6a47a'));road.position.set(0,-2.4,.01);road.receiveShadow=true;worldRoot.add(road);
     addBuilding(219,270,3.5,2.2,'#d9c9a7','#a97652','SCHOOL');
     addBuilding(188,455,3.1,1.9,'#e2d6be','#9c7760','PHC');
     addBuilding(528,252,5.4,3.0,'#d6c6a5','#916748','PANCHAYAT');
@@ -201,6 +201,48 @@
   }
 
   const keys=new Set();
+  const touchMove={x:0,y:0,active:false,running:false};
+
+  function setupTouchControls(){
+    const joystick=$('joystick'),knob=$('joystickKnob');
+    if(!joystick||!knob)return;
+    function moveStick(event){
+      event.preventEvent?.();
+      const pointer=event.touches?event.touches[0]:event;
+      if(!pointer)return;
+      const rect=joystick.getBoundingClientRect();
+      const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+      let dx=pointer.clientX-cx,dy=pointer.clientY-cy;
+      const max=rect.width*.31,r=Math.hypot(dx,dy);
+      if(r>max){dx=dx/r*max;dy=dy/r*max}
+      knob.style.transform=`translate(${dx}px,${dy}px)`;
+      touchMove.x=dx/max;touchMove.y=dy/max;touchMove.active=true;
+    }
+    function releaseStick(){touchMove.x=0;touchMove.y=0;touchMove.active=false;knob.style.transform='translate(0,0)'}
+    joystick.addEventListener('pointerdown',event=>{joystick.setPointerCapture(event.pointerId);moveStick(event);event.preventDefault()});
+    joystick.addEventListener('pointermove',event=>{if(touchMove.active)moveStick(event)});
+    joystick.addEventListener('pointerup',releaseStick);joystick.addEventListener('pointercancel',releaseStick);
+    $('interactBtn').addEventListener('pointerdown',event=>{event.preventDefault();const near=nearbySpot();if(near)interact(near.id);else notify('Move closer to a person or prop.')});
+    const run=$('runBtn');
+    ['pointerdown','touchstart'].forEach(type=>run.addEventListener(type,event=>{event.preventDefault();touchMove.running=true;run.classList.add('active')},{passive:false}));
+    ['pointerup','pointercancel','pointerleave','touchend','touchcancel'].forEach(type=>run.addEventListener(type,()=>{touchMove.running=false;run.classList.remove('active')},{passive:false}));
+  }
+
+  function updateDestinationMarkers(){
+    const host=$('destinationMarkers');if(!host||!camera||!renderer||!worldRoot)return;
+    host.innerHTML='';
+    if(state.phase!=='play')return;
+    const targets=state.quests.paper?(!state.quests.pump?[spots.find(s=>s.id==='pump')]:[]):[spots.find(s=>s.id==='desk')];
+    for(const spot of targets.filter(Boolean)){
+      const pos=toWorld(spot.x,spot.y,2.4).project(camera);
+      if(pos.z>1||pos.z<-1)continue;
+      const rect=canvas.getBoundingClientRect();
+      const x=(pos.x*.5+.5)*rect.width,y=(-pos.y*.5+.5)*rect.height;
+      if(x<30||x>rect.width-30||y<70||y>rect.height-70)continue;
+      const marker=document.createElement('div');marker.className='destination-marker';marker.style.left=x+'px';marker.style.top=y+'px';
+      marker.innerHTML='<i></i><span></span><b>'+Math.round(Math.hypot(spot.x-state.player.x,spot.y-state.player.y)/35)+' m</b>';host.appendChild(marker);
+    }
+  }
   window.addEventListener('keydown',event=>{
     const key=event.key.toLower;
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e',' '].includes(key))event.preventDefault();
@@ -218,17 +260,21 @@
     if(state.phase==='play'&&!$('modalLayer').classList.contains('hidden'))return;
     if(state.phase==='play'&&!keys.size){updateNearbyHint()}
     if(state.phase==='play'){
-      let dx=0,dy=0;
+      let dx=touchMove.active?touchMove.x:0,dy=touchMove.active?touchMove.y:0;
       if(keys.has('a')||keys.has('arrowleft'))dx-=1;
       if(keys.has('d')||keys.has('arrowright'))dx+=1;
       if(keys.has('w')||keys.has('arrowup'))dy-=1;
       if(keys.has('s')||keys.has('arrowdown'))dy+=1;
-      if(dx||dy){const length=Math.hypot(dx,dy);dx/=length;dy/=length;state.player.x=Math.max(35,Math.min(1165,state.player.x+dx*3));state.player.y=Math.max(180,Math.min(625,state.player.y+dy*3));updateNearbyHint()}
+      if(dx||dy){const length=Math.hypot(dx,dy);dx/=length;dy/=length;const speed=touchMove.running?4.2:3;state.player.x=Math.max(35,Math.min(1165,state.player.x+dx*speed));state.player.y=Math.max(180,Math.min(625,state.player.y+dy*speed));updateNearbyHint()}
     }else if(state.phase==='ride'&&(keys.has('a')||keys.has('arrowleft')))steerY=Math.max(-35,steerY-2);
     else if(state.phase==='ride'&&(keys.has('d')||keys.has('arrowright')))steerY=Math.min(35,steerY+2);
     else if(state.phase==='ride'&&(keys.has(' ')))finishRide();
   }
   setInterval(movementLoop,16);
+  setupTouchControls();
+
+  const markerTimer=setInterval(updateDestinationMarkers,500);
+  window.addEventListener('beforeunload',()=>clearInterval(markerTimer));
 
   $('rideBtn').onclick=enterRide;
   $('skipRide').onclick=finishRide;
