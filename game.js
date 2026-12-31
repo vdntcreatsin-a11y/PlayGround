@@ -80,6 +80,23 @@
     resizeThree();
   }
   function resizeThree(){if(!renderer)return;const rect=canvas.getBoundingClientRect();renderer.setSize(rect.width,rect.height,false);camera.aspect=Math.max(.1,rect.width/rect.height);camera.updateProjectionMatrix();}
+  function startRender(){
+    initThree();
+    if(!renderer)return;
+    const renderFrame=now=>{
+      raf=requestAnimationFrame(renderFrame);
+      const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+      if(state.phase==='ride'){
+        state.ride=Math.min(100,state.ride+dt*19);
+        const progress=$('rideProgress');if(progress)progress.style.width=state.ride+'%';
+        if(state.ride>=100){finishRide();}
+      }
+      updateThree();
+      renderer.render(scene,camera);
+    };
+    last=performance.now();
+    raf=requestAnimationFrame(renderFrame);
+  }
   function updateThree(){
     if(!worldRoot)return;
     const pp=toWorld(state.player.x,state.player.y);if(playerMesh){playerMesh.position.set(pp.x,pp.y,0);playerMesh.visible=state.phase!=='ride'}
@@ -207,7 +224,6 @@
     const joystick=$('joystick'),knob=$('joystickKnob');
     if(!joystick||!knob)return;
     function moveStick(event){
-      event.preventEvent?.();
       const pointer=event.touches?event.touches[0]:event;
       if(!pointer)return;
       const rect=joystick.getBoundingClientRect();
@@ -230,31 +246,34 @@
 
   function updateDestinationMarkers(){
     const host=$('destinationMarkers');if(!host||!camera||!renderer||!worldRoot)return;
-    host.innerHTML='';
+    host.replaceChildren();
     if(state.phase!=='play')return;
     const targets=state.quests.paper?(!state.quests.pump?[spots.find(s=>s.id==='pump')]:[]):[spots.find(s=>s.id==='desk')];
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const rect=canvas.getBoundingClientRect();
     for(const spot of targets.filter(Boolean)){
-      const pos=toWorld(spot.x,spot.y,2.4).project(camera);
-      if(pos.z>1||pos.z<-1)continue;
-      const rect=canvas.getBoundingClientRect();
+      const pos=toWorld(spot.x,spot.y,2.4);
+      pos.project(camera);
+      if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||pos.z<-.999||pos.z>1)continue;
       const x=(pos.x*.5+.5)*rect.width,y=(-pos.y*.5+.5)*rect.height;
-      if(x<30||x>rect.width-30||y<70||y>rect.height-70)continue;
+      if(x<24||x>rect.width-24||y<62||y>rect.height-24)continue;
       const marker=document.createElement('div');marker.className='destination-marker';marker.style.left=x+'px';marker.style.top=y+'px';
       marker.innerHTML='<i></i><span></span><b>'+Math.round(Math.hypot(spot.x-state.player.x,spot.y-state.player.y)/35)+' m</b>';host.appendChild(marker);
     }
   }
   window.addEventListener('keydown',event=>{
-    const key=event.key.toLower;
+    const key=event.key.toLowerCase();
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e',' '].includes(key))event.preventDefault();
   });
   window.addEventListener('keydown',event=>{
-    const key=event.key.toLower();
+    const key=event.key.toLowerCase();
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))keys.add(key);
     if(key==='e'){
       const near=nearbySpot();if(near)interact(near.id);
     }
   });
-  window.addEventListener('keyup',event=>keys.delete(event.key.toLower()));
+  window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
 
   function movementLoop(){
     if(state.phase==='play'&&!$('modalLayer').classList.contains('hidden'))return;
